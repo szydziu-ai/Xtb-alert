@@ -1,0 +1,10 @@
+{
+  "secret": "WPISZ_TUTAJ_SEKRET",
+  "signal": "KUP",
+  "symbol": "XAU/USD",
+  "timeframe": "M5",
+  "price": "4012.45",
+  "confidence": "88",
+  "reason": "Test połączenia",
+  "time": "2026-07-20 11:00"
+}

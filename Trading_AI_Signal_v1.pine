@@ -1,0 +1,84 @@
+//@version=6
+indicator("Trading AI — KUP / SPRZEDAJ / CZEKAJ", overlay=true, max_labels_count=100)
+
+fastLen = input.int(20, "EMA szybka", minval=2)
+slowLen = input.int(50, "EMA wolna", minval=3)
+rsiLen  = input.int(14, "RSI", minval=2)
+adxLen  = input.int(14, "ADX", minval=2)
+minAdx  = input.float(20.0, "Minimalny ADX", minval=5, step=0.5)
+buyRsi  = input.float(55.0, "RSI dla KUP", minval=50, maxval=80)
+sellRsi = input.float(45.0, "RSI dla SPRZEDAJ", minval=20, maxval=50)
+onlyClose = input.bool(true, "Sygnał dopiero po zamknięciu świecy")
+
+emaFast = ta.ema(close, fastLen)
+emaSlow = ta.ema(close, slowLen)
+rsi = ta.rsi(close, rsiLen)
+[diPlus, diMinus, adx] = ta.dmi(adxLen, adxLen)
+[macdLine, signalLine, hist] = ta.macd(close, 12, 26, 9)
+
+trendUp = emaFast > emaSlow and close > emaFast
+trendDown = emaFast < emaSlow and close < emaFast
+momentumUp = rsi >= buyRsi and hist > 0 and diPlus > diMinus
+momentumDown = rsi <= sellRsi and hist < 0 and diMinus > diPlus
+strongTrend = adx >= minAdx
+
+confirmed = onlyClose ? barstate.isconfirmed : true
+
+buySignal = confirmed and trendUp and momentumUp and strongTrend
+sellSignal = confirmed and trendDown and momentumDown and strongTrend
+waitSignal = confirmed and not buySignal and not sellSignal
+
+scoreBuy = math.min(100, math.round(
+     (trendUp ? 35 : 0) +
+     (rsi >= buyRsi ? 20 : 0) +
+     (hist > 0 ? 20 : 0) +
+     (diPlus > diMinus ? 10 : 0) +
+     math.min(15, adx / 3)
+))
+
+scoreSell = math.min(100, math.round(
+     (trendDown ? 35 : 0) +
+     (rsi <= sellRsi ? 20 : 0) +
+     (hist < 0 ? 20 : 0) +
+     (diMinus > diPlus ? 10 : 0) +
+     math.min(15, adx / 3)
+))
+
+signalText = buySignal ? "KUP" : sellSignal ? "SPRZEDAJ" : "CZEKAJ"
+confidence = buySignal ? scoreBuy : sellSignal ? scoreSell : math.max(scoreBuy, scoreSell)
+
+plot(emaFast, "EMA szybka", color=color.new(color.aqua, 0), linewidth=2)
+plot(emaSlow, "EMA wolna", color=color.new(color.orange, 0), linewidth=2)
+
+bgcolor(buySignal ? color.new(color.green, 88) :
+       sellSignal ? color.new(color.red, 88) :
+       color.new(color.yellow, 94))
+
+plotshape(buySignal and not buySignal[1], title="KUP", text="KUP",
+     style=shape.labelup, location=location.belowbar,
+     color=color.green, textcolor=color.white, size=size.normal)
+
+plotshape(sellSignal and not sellSignal[1], title="SPRZEDAJ", text="SPRZEDAJ",
+     style=shape.labeldown, location=location.abovebar,
+     color=color.red, textcolor=color.white, size=size.normal)
+
+newBuy = buySignal and not buySignal[1]
+newSell = sellSignal and not sellSignal[1]
+newWait = waitSignal and not waitSignal[1]
+
+if newBuy
+    alert('{"secret":"WPISZ_TUTAJ_SEKRET","signal":"KUP","symbol":"' + syminfo.ticker + '","timeframe":"' + timeframe.period + '","price":"' + str.tostring(close) + '","confidence":"' + str.tostring(confidence) + '","reason":"EMA, RSI, MACD i ADX potwierdzają wzrost","time":"' + str.format_time(time, "yyyy-MM-dd HH:mm") + '"}', alert.freq_once_per_bar_close)
+
+if newSell
+    alert('{"secret":"WPISZ_TUTAJ_SEKRET","signal":"SPRZEDAJ","symbol":"' + syminfo.ticker + '","timeframe":"' + timeframe.period + '","price":"' + str.tostring(close) + '","confidence":"' + str.tostring(confidence) + '","reason":"EMA, RSI, MACD i ADX potwierdzają spadek","time":"' + str.format_time(time, "yyyy-MM-dd HH:mm") + '"}', alert.freq_once_per_bar_close)
+
+if newWait
+    alert('{"secret":"WPISZ_TUTAJ_SEKRET","signal":"CZEKAJ","symbol":"' + syminfo.ticker + '","timeframe":"' + timeframe.period + '","price":"' + str.tostring(close) + '","confidence":"' + str.tostring(confidence) + '","reason":"Brak pełnego potwierdzenia kierunku","time":"' + str.format_time(time, "yyyy-MM-dd HH:mm") + '"}', alert.freq_once_per_bar_close)
+
+var table panel = table.new(position.top_right, 1, 3, border_width=1)
+if barstate.islast
+    table.cell(panel, 0, 0, signalText,
+      bgcolor=buySignal ? color.green : sellSignal ? color.red : color.rgb(180,130,0),
+      text_color=color.white, text_size=size.large)
+    table.cell(panel, 0, 1, "Pewność: " + str.tostring(confidence) + "%")
+    table.cell(panel, 0, 2, "ADX: " + str.tostring(math.round(adx)) + " | RSI: " + str.tostring(math.round(rsi)))
